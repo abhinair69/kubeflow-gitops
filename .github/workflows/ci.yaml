@@ -1,0 +1,183 @@
+name: CI Pipeline
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'services/**'        # Only run when app code changes
+  workflow_dispatch:          # Manual trigger button
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}
+
+jobs:
+  # ──────────────────────────────────────────────
+  # JOB 1: Detect which services changed
+  # ──────────────────────────────────────────────
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      quotes-api: ${{ steps.filter.outputs.quotes-api }}
+      gateway: ${{ steps.filter.outputs.gateway }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            quotes-api:
+              - 'services/quotes-api/**'
+            gateway:
+              - 'services/gateway/**'
+            frontend:
+              - 'services/frontend/**'
+
+  # ──────────────────────────────────────────────
+  # JOB 2: Build & push quotes-api
+  # ──────────────────────────────────────────────
+  build-quotes-api:
+    needs: changes
+    if: needs.changes.outputs.quotes-api == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint Python
+        run: |
+          pip install flake8
+          flake8 services/quotes-api/app.py --max-line-length=120
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: services/quotes-api
+          push: true
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/quotes-api:${{ github.sha }}
+            ${{ env.IMAGE_PREFIX }}/quotes-api:latest
+
+  # ──────────────────────────────────────────────
+  # JOB 3: Build & push gateway
+  # ──────────────────────────────────────────────
+  build-gateway:
+    needs: changes
+    if: needs.changes.outputs.gateway == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: services/gateway
+          push: true
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/gateway:${{ github.sha }}
+            ${{ env.IMAGE_PREFIX }}/gateway:latest
+
+  # ──────────────────────────────────────────────
+  # JOB 4: Build & push frontend
+  # ──────────────────────────────────────────────
+  build-frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: services/frontend
+          push: true
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/frontend:${{ github.sha }}
+            ${{ env.IMAGE_PREFIX }}/frontend:latest
+
+  # ──────────────────────────────────────────────
+  # JOB 5: Update Helm values with new image tags
+  # ArgoCD sees this change and auto-deploys
+  # ──────────────────────────────────────────────
+  update-manifests:
+    needs: [build-quotes-api, build-gateway, build-frontend]
+    if: always() && (needs.build-quotes-api.result == 'success' || needs.build-gateway.result == 'success' || needs.build-frontend.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update image tags in values.yaml
+        run: |
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          cd helm/kubeflow-gitops
+
+          # Update image tags and registry for services that were built
+          if [ "${{ needs.build-quotes-api.result }}" == "success" ]; then
+            sed -i '/quotesApi:/,/port:/{
+              s|repository:.*|repository: '"${{ env.IMAGE_PREFIX }}"'/quotes-api|
+              s|tag:.*|tag: '"${{ github.sha }}"'|
+              s|pullPolicy:.*|pullPolicy: Always|
+            }' values.yaml
+          fi
+
+          if [ "${{ needs.build-gateway.result }}" == "success" ]; then
+            sed -i '/^gateway:/,/port:/{
+              s|repository:.*|repository: '"${{ env.IMAGE_PREFIX }}"'/gateway|
+              s|tag:.*|tag: '"${{ github.sha }}"'|
+              s|pullPolicy:.*|pullPolicy: Always|
+            }' values.yaml
+          fi
+
+          if [ "${{ needs.build-frontend.result }}" == "success" ]; then
+            sed -i '/^frontend:/,/nodePort:/{
+              s|repository:.*|repository: '"${{ env.IMAGE_PREFIX }}"'/frontend|
+              s|tag:.*|tag: '"${{ github.sha }}"'|
+              s|pullPolicy:.*|pullPolicy: Always|
+            }' values.yaml
+          fi
+
+          cat values.yaml
+
+      - name: Commit and push updated tags
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add helm/kubeflow-gitops/values.yaml
+          git diff --staged --quiet && echo "No changes to commit" && exit 0
+          git commit -m "ci: update image tags to ${{ github.sha }}"
+          git push
