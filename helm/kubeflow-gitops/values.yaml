@@ -6,7 +6,7 @@
 # ──────────────────────────────────────────────────
 
 quotesApi:
-  replicas: 3
+  replicas: 2
   image:
     repository: quotes-api
     tag: v1
