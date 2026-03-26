@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KubeFlow GitOps</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem;
+    }
+    h1 { font-size: 2rem; margin-bottom: 0.5rem; color: #38bdf8; }
+    .subtitle { color: #94a3b8; margin-bottom: 2rem; }
+    .quote-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 2rem;
+      max-width: 600px;
+      width: 100%;
+      margin-bottom: 1.5rem;
+      text-align: center;
+    }
+    .quote-text { font-size: 1.3rem; font-style: italic; line-height: 1.6; color: #f1f5f9; }
+    .quote-author { margin-top: 1rem; color: #38bdf8; font-weight: 600; }
+    button {
+      background: #38bdf8;
+      color: #0f172a;
+      border: none;
+      padding: 0.75rem 2rem;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #7dd3fc; }
+    .health {
+      margin-top: 2rem;
+      padding: 1rem;
+      background: #1e293b;
+      border-radius: 8px;
+      font-family: monospace;
+      font-size: 0.85rem;
+    }
+    .health-ok { color: #4ade80; }
+    .health-err { color: #f87171; }
+    .arch {
+      margin-top: 2rem;
+      color: #64748b;
+      font-family: monospace;
+      font-size: 0.8rem;
+      text-align: center;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+  <h1>KubeFlow GitOps</h1>
+  <p class="subtitle">Microservices on Kubernetes, deployed via ArgoCD</p>
+
+  <div class="quote-card">
+    <p class="quote-text" id="quote">Click the button to get a DevOps quote</p>
+    <p class="quote-author" id="author"></p>
+  </div>
+
+  <button onclick="getQuote()">Get Quote</button>
+
+  <div class="health" id="health">Checking services...</div>
+
+  <div class="arch">
+    frontend (nginx) → gateway (node.js) → quotes-api (python/flask)
+  </div>
+
+  <script>
+    const API = window.location.origin;
+
+    async function getQuote() {
+      try {
+        const res = await fetch(`${API}/api/quote`);
+        const data = await res.json();
+        document.getElementById('quote').textContent = `"${data.quote}"`;
+        document.getElementById('author').textContent = `— ${data.author}`;
+      } catch (err) {
+        document.getElementById('quote').textContent = 'Error fetching quote';
+        document.getElementById('author').textContent = '';
+      }
+    }
+
+    async function checkHealth() {
+      try {
+        const res = await fetch(`${API}/api/health/all`);
+        const data = await res.json();
+        const el = document.getElementById('health');
+        el.innerHTML = Object.entries(data)
+          .map(([svc, status]) =>
+            `${svc}: <span class="${status === 'healthy' ? 'health-ok' : 'health-err'}">${status}</span>`
+          ).join(' &nbsp;|&nbsp; ');
+      } catch {
+        document.getElementById('health').innerHTML =
+          '<span class="health-err">Cannot reach gateway</span>';
+      }
+    }
+
+    checkHealth();
+    setInterval(checkHealth, 10000);
+  </script>
+</body>
+</html>

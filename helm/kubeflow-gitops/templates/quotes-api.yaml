@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: quotes-api
+  labels:
+    app: quotes-api
+spec:
+  replicas: {{ .Values.quotesApi.replicas }}
+  selector:
+    matchLabels:
+      app: quotes-api
+  template:
+    metadata:
+      labels:
+        app: quotes-api
+    spec:
+      containers:
+        - name: quotes-api
+          image: "{{ .Values.quotesApi.image.repository }}:{{ .Values.quotesApi.image.tag }}"
+          imagePullPolicy: {{ .Values.quotesApi.image.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.quotesApi.port }}
+          resources:
+            {{- toYaml .Values.quotesApi.resources | nindent 12 }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.quotesApi.port }}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.quotesApi.port }}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: quotes-api
+spec:
+  selector:
+    app: quotes-api
+  ports:
+    - port: {{ .Values.quotesApi.port }}
+      targetPort: {{ .Values.quotesApi.port }}

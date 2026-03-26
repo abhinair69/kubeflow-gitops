@@ -1,0 +1,52 @@
+# ──────────────────────────────────────────────────
+# Default values — override per environment
+# Usage:
+#   helm install myapp . -f values-prod.yaml
+#   helm install myapp . --set quotesApi.replicas=5
+# ──────────────────────────────────────────────────
+
+quotesApi:
+  replicas: 2
+  image:
+    repository: quotes-api
+    tag: v1
+    pullPolicy: Never       # "Never" for kind (local images), "Always" for production
+  port: 5000
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+gateway:
+  replicas: 2
+  image:
+    repository: gateway
+    tag: v1
+    pullPolicy: Never
+  port: 3000
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+frontend:
+  replicas: 1
+  image:
+    repository: frontend
+    tag: v1
+    pullPolicy: Never
+  port: 80
+  nodePort: 30080
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi

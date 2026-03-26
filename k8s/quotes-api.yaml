@@ -1,0 +1,61 @@
+# ──────────────────────────────────────────────────
+# quotes-api: Python Flask app that returns quotes
+# ──────────────────────────────────────────────────
+
+# DEPLOYMENT — tells K8s: "Run 2 copies of quotes-api"
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: quotes-api
+  labels:
+    app: quotes-api
+spec:
+  replicas: 2                    # Run 2 pods for reliability
+  selector:
+    matchLabels:
+      app: quotes-api            # "manage pods that have this label"
+  template:                      # Template for each pod
+    metadata:
+      labels:
+        app: quotes-api          # Label on each pod (must match selector above)
+    spec:
+      containers:
+        - name: quotes-api
+          image: quotes-api:v1
+          imagePullPolicy: Never # Use local image (already loaded into kind)
+          ports:
+            - containerPort: 5000
+          resources:             # Resource limits — good practice, interviewers ask about this
+            requests:
+              cpu: 50m           # "I need at least 0.05 CPU cores"
+              memory: 64Mi       # "I need at least 64MB RAM"
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          readinessProbe:        # K8s checks this before sending traffic
+            httpGet:
+              path: /health
+              port: 5000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:         # K8s checks this to know if pod is alive
+            httpGet:
+              path: /health
+              port: 5000
+            initialDelaySeconds: 10
+            periodSeconds: 15
+
+---
+
+# SERVICE — gives quotes-api a stable DNS name
+# Other pods can now reach it at: http://quotes-api:5000
+apiVersion: v1
+kind: Service
+metadata:
+  name: quotes-api
+spec:
+  selector:
+    app: quotes-api              # "Route traffic to pods with this label"
+  ports:
+    - port: 5000                 # Port the service listens on
+      targetPort: 5000           # Port the container listens on
