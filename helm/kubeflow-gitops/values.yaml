@@ -8,9 +8,9 @@
 quotesApi:
   replicas: 2
   image:
-    repository: quotes-api
-    tag: v1
-    pullPolicy: Never       # "Never" for kind (local images), "Always" for production
+    repository: ghcr.io/abhinair69/quotes-api
+    tag: c4a6c1d31712b5e6db8e2fa2185d33e745b58c23
+    pullPolicy: Always
   port: 5000
   resources:
     requests:
@@ -23,9 +23,9 @@ quotesApi:
 gateway:
   replicas: 2
   image:
-    repository: gateway
-    tag: v1
-    pullPolicy: Never
+    repository: ghcr.io/abhinair69/gateway
+    tag: c4a6c1d31712b5e6db8e2fa2185d33e745b58c23
+    pullPolicy: Always
   port: 3000
   resources:
     requests:
@@ -38,9 +38,9 @@ gateway:
 frontend:
   replicas: 1
   image:
-    repository: frontend
-    tag: v1
-    pullPolicy: Never
+    repository: ghcr.io/abhinair69/frontend
+    tag: c4a6c1d31712b5e6db8e2fa2185d33e745b58c23
+    pullPolicy: Always
   port: 80
   nodePort: 30080
   resources:
