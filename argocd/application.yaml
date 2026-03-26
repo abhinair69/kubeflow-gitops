@@ -1,0 +1,30 @@
+# ──────────────────────────────────────────────────
+# ArgoCD Application
+# "Watch the Helm chart in Git, auto-deploy changes"
+# ──────────────────────────────────────────────────
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kubeflow-gitops
+  namespace: argocd
+spec:
+  project: default
+
+  # WHERE TO DEPLOY
+  destination:
+    server: https://kubernetes.default.svc   # This cluster
+    namespace: default
+
+  # WHAT TO DEPLOY (your Helm chart in Git)
+  source:
+    repoURL: https://github.com/abhinair69/kubeflow-gitops.git
+    targetRevision: main
+    path: helm/kubeflow-gitops    # Path to the Helm chart in the repo
+
+  # AUTO-SYNC — deploy automatically when Git changes
+  syncPolicy:
+    automated:
+      prune: true        # Delete resources removed from Git
+      selfHeal: true     # Fix manual changes (drift detection)
+    syncOptions:
+      - CreateNamespace=true
